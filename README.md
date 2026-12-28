@@ -12,7 +12,7 @@ You get:
   GPMC bus
 - a `beaglewire` command to load designs, find problems and test the bus
 
-**Status: 0.1.0, first release, tested on one board.** See [Tested](#tested).
+**Status: 0.1.1, early release, tested on one board.** See [Tested](#tested).
 
 **Following a guide from 2017 to 2021**, or stuck on `config-pin`, `flashrom` or
 `BW-ICE40Cape`? Start with [Coming from an older guide](docs/from-older-guides.md).
@@ -24,8 +24,8 @@ pins with the onboard eMMC), and the cape with jumpers **JP1 and JP2** fitted.
 
 ```bash
 sudo apt install bbb.io-headers-6.18-bone      # match your kernel series
-wget https://github.com/coaic/beaglewire-linux/releases/download/v0.1.0/beaglewire_0.1.0_all.deb
-sudo apt install ./beaglewire_0.1.0_all.deb
+wget https://github.com/coaic/beaglewire-linux/releases/download/v0.1.1/beaglewire_0.1.1_all.deb
+sudo apt install ./beaglewire_0.1.1_all.deb
 ```
 
 The headers package keeps headers in step with kernel updates, so DKMS can
@@ -62,9 +62,9 @@ peripherals to. `gateware/selftest.v` is a
 small complete example, and [`examples/peripherals`](examples/peripherals) has
 LEDs, PWM and a UART on one bus, ready to extend.
 
-> **Do not press SW3.** It is the FPGA's reset button, and the BeagleBone holds
-> the same line high through JP2, so the two would work against each other.
-> `beaglewire load` resets the FPGA for you. (SW1 and SW2 are user buttons, and
+> **Do not press SW3.** It is the FPGA's reset button. After a reset the FPGA
+> tries to load a design from the flash, over SPI lines the BeagleBone is also
+> using. `beaglewire load` resets the FPGA for you. (SW1 and SW2 are user buttons, and
 > SW4 is two user DIP switches.)
 
 ## If it does not work

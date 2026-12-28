@@ -1,3 +1,10 @@
+beaglewire (0.1.1) trixie; urgency=medium
+
+  * Programming overlay: drive the FPGA reset line open-drain, so that the
+    BeagleBone no longer holds it high against the SW3 button.
+
+ -- Shane MacPhillamy <rcoaic@gmail.com>  Mon, 28 Dec 2026 14:00:00 +1030
+
 beaglewire (0.1.0) trixie; urgency=medium
 
   * First version.
