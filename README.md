@@ -134,6 +134,14 @@ DKMS skips this build so as not to replace the kernel's own module.
 `make` builds the overlays, `make -C gateware` the self-test design, and
 `dpkg-buildpackage -us -uc -b` the Debian package.
 
+GitHub checks every pull request: the package, the driver against the newest
+stock kernels, the FPGA designs and the scripts. To run the quick ones before
+each commit:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Credits and licence
 
 GPL-2.0-only. This builds on the work of Michael Welling (BeagleWire hardware),

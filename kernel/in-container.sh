@@ -19,6 +19,7 @@ git checkout -q -f "$TAG"
 git clean -qfd -e KERNEL -e deploy
 rm -rf deploy
 
+# shellcheck disable=SC1091
 kernel=v$(. ./version.sh >/dev/null; echo "$KERNEL_TAG")
 echo "== Linux source: $kernel"
 if [ ! -d ../linux-stable/.git ]; then
