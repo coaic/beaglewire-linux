@@ -38,6 +38,7 @@ simulate() {
   local src
   case $1 in
     gateware) src="gateware/selftest_tb.v gateware/selftest.v" ;;
+    examples/seven_segment) src="$1/tb.v $1/top.v $1/seven_segment.v examples/peripherals/wb_bus.v" ;;
     *) src="$1/tb.v $1/top.v $1/wb_bus.v $1/wb_peripherals.v" ;;
   esac
   # shellcheck disable=SC2086
@@ -57,6 +58,8 @@ bitstreams() {
   stale gateware/selftest.bin '^gateware/(selftest|gpmc_to_wishbone)\.v$|^gateware/pinmap\.pcf$'
   stale examples/peripherals/peripherals.bin \
     '^examples/peripherals/(top|wb_.*)\.v$|^examples/peripherals/pinmap\.pcf$|^gateware/gpmc_to_wishbone\.v$'
+  stale examples/seven_segment/seven_segment.bin \
+    '^examples/seven_segment/(top|seven_segment)\.v$|^examples/seven_segment/pinmap\.pcf$|^examples/peripherals/wb_bus\.v$|^gateware/gpmc_to_wishbone\.v$'
   [ "$bad" = 0 ] || echo "(if only comments changed: git commit --no-verify)"
   return "$bad"
 }
@@ -70,4 +73,5 @@ check "Python syntax" python3 python_syntax
 check "overlays compile" dtc overlays
 check "self-test simulation" iverilog simulate gateware
 check "peripherals simulation" iverilog simulate examples/peripherals
+check "7-segment simulation" iverilog simulate examples/seven_segment
 exit "$failed"

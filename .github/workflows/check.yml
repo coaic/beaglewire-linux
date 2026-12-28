@@ -66,7 +66,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: sudo apt-get update -q && sudo apt-get install -y -q yosys nextpnr-ice40 fpga-icestorm
-      - name: Build, and check that both reach 100 MHz
+      - name: Build, and check that all reach 100 MHz
         run: |
           make -B -C gateware
           make -B -C examples/peripherals
+          make -B -C examples/seven_segment

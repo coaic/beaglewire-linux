@@ -1,0 +1,44 @@
+# FPGA pins for the 7-segment example (iCE40HX4K, TQ144)
+
+# USER CLOCK
+set_io clk 61
+
+# LED
+set_io led[0] 28
+set_io led[1] 29
+set_io led[2] 31
+set_io led[3] 32
+
+#GPMC
+set_io gpmc_ad[0] 134
+set_io gpmc_ad[1] 136
+set_io gpmc_ad[2] 21
+set_io gpmc_ad[3] 22
+set_io gpmc_ad[4] 135
+set_io gpmc_ad[5] 138
+set_io gpmc_ad[6] 23
+set_io gpmc_ad[7] 24
+set_io gpmc_ad[8] 139
+set_io gpmc_ad[9] 2
+set_io gpmc_ad[10] 1
+set_io gpmc_ad[11] 141
+set_io gpmc_ad[12] 16
+set_io gpmc_ad[13] 3
+set_io gpmc_ad[14] 144
+set_io gpmc_ad[15] 143
+
+set_io gpmc_advn 19
+set_io gpmc_csn1 137
+set_io gpmc_clk 142
+set_io gpmc_wein 18
+set_io gpmc_oen 20
+
+# iCEBreaker 7-segment PMOD, upside down in PMOD1
+set_io seg[0] 37	# B1, module pin 1,  A
+set_io seg[1] 39	# B2, module pin 2,  B
+set_io seg[2] 42	# B3, module pin 3,  C
+set_io seg[3] 44	# B4, module pin 4,  D
+set_io seg[4] 38	# A1, module pin 7,  E
+set_io seg[5] 41	# A2, module pin 8,  F
+set_io seg[6] 43	# A3, module pin 9,  G
+set_io digit  45	# A4, module pin 10, digit select

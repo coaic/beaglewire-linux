@@ -61,6 +61,7 @@ side of the bus is `gateware/gpmc_to_wishbone.v`, which gives your design a
 peripherals to. `gateware/selftest.v` is a
 small complete example, and [`examples/peripherals`](examples/peripherals) has
 LEDs, PWM and a UART on one bus, ready to extend.
+[`examples/seven_segment`](examples/seven_segment) drives a 7-segment PMOD.
 
 > **Do not press SW3.** It is the FPGA's reset button. After a reset the FPGA
 > tries to load a design from the flash, over SPI lines the BeagleBone is also
