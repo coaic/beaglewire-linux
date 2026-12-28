@@ -4,6 +4,8 @@ beaglewire (0.2.0) UNRELEASED; urgency=medium
     read and write the cape's flash.
   * 'beaglewire test --no-load' tests a design that is already in the FPGA.
   * 'beaglewire check' understands the flash overlay.
+  * GPMC bridge: do not write to address 0 at start-up. The self-test LEDs now
+    count until the bus is used, as intended.
 
  -- Shane MacPhillamy <rcoaic@gmail.com>  Mon, 28 Dec 2026 15:00:00 +1030
 

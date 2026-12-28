@@ -20,7 +20,18 @@ module tb;
     8'h01,8'h20,8'h24,8'h25,8'h26,8'h27,8'h32: mask=16'hffff; 8'h10,8'h11: mask=16'h000f; 8'h33: mask=16'h0003; default: mask=0; endcase endfunction
   task serial(input [7:0] v,input stop); begin rxp=0; #640; for(j=0;j<8;j=j+1) begin rxp=v[j]; #640; end rxp=stop; #640 rxp=1; #640; end endtask
   initial begin #20000000 $display("%0d checks, %0d errors, then stuck",n,bad); $fatal; end
-  initial begin #205;
+  // In the FPGA, registers without an initial value start at 0. Do the same here.
+  initial #0.001 begin
+    if (dut.bridge.csn_first_stage===1'bx) dut.bridge.csn_first_stage=0;
+    if (dut.bridge.wen_first_stage===1'bx) dut.bridge.wen_first_stage=0;
+    if (dut.bridge.oen_first_stage===1'bx) dut.bridge.oen_first_stage=0;
+    if (dut.bridge.csn_final===1'bx) dut.bridge.csn_final=0;
+    if (dut.bridge.wen_final===1'bx) dut.bridge.wen_final=0;
+    if (dut.bridge.oen_final===1'bx) dut.bridge.oen_final=0;
+  end
+  // The bus is idle, so nothing may reach the peripherals yet.
+  reg early=0; always @(posedge clk) if ($time<200 && dut.stb!==0) early=1;
+  initial begin #205; yes(!early && dut.single.settled===0,"no bus access at start-up");
     ck(8'h00,16'hBE40); yes(txp===1'bz,"TX pin undriven at power-up"); ck(8'h32,868); ck(8'h20,16'hffff);
     // Every address, first and last of each peripheral included: writes land
     // where they should and nowhere else.
