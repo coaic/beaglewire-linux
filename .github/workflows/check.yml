@@ -1,0 +1,76 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 2 * *"     # monthly, to catch new BeagleBoard.org kernels
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build the package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" debian:trixie /src/ci/build-package.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: beaglewire-deb
+          path: out/*.deb
+          if-no-files-found: error
+
+  driver:
+    name: Driver on ${{ matrix.kernel }}
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kernel: ["newest 6.18", "newest"]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: beaglewire-deb
+          path: out
+      - name: Allow running 32-bit Arm programs
+        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static binfmt-support
+      - run: >
+          docker run --rm --platform linux/arm/v7 -v "$PWD:/src:ro"
+          debian:trixie /src/ci/test-driver.sh "${{ matrix.kernel }}"
+
+  gateware:
+    name: FPGA designs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: sudo apt-get update -q && sudo apt-get install -y -q iverilog yosys nextpnr-ice40 fpga-icestorm
+      - name: Simulate
+        run: |
+          make -C gateware sim
+          make -C examples/peripherals sim
+      - name: Build, and check that both reach 100 MHz
+        run: |
+          make -B -C gateware
+          make -B -C examples/peripherals
+
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: shellcheck kernel/build.sh kernel/in-container.sh ci/*.sh
+      - run: python3 -m py_compile tools/beaglewire tests/*.py examples/*/*.py

@@ -20,3 +20,4 @@ __pycache__/
 examples/*/*.json
 examples/*/*.asc
 examples/*/*.vvp
+/out/
