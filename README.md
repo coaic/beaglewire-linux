@@ -62,6 +62,11 @@ peripherals to. `gateware/selftest.v` is a
 small complete example, and [`examples/peripherals`](examples/peripherals) has
 LEDs, PWM and a UART on one bus, ready to extend.
 
+> **Do not press SW3.** It is the FPGA's reset button, and the BeagleBone holds
+> the same line high through JP2, so the two would work against each other.
+> `beaglewire load` resets the FPGA for you. (SW1 and SW2 are user buttons, and
+> SW4 is two user DIP switches.)
+
 ## If it does not work
 
 | You see | It means |
