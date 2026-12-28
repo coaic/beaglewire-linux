@@ -30,9 +30,11 @@ status=$(dkms status -m beaglewire -v "$version" -k "$kernel")
 
 log=$(find /var/lib/dkms/beaglewire -name make.log | head -1)
 if grep -i 'warning:' "$log"; then echo "The driver compiles with warnings"; exit 1; fi
+# Look at the files themselves: only the headers are installed here, not the
+# kernel, so the module index is incomplete.
 for m in fpga-mgr ice40-spi; do
-  file=$(modinfo -k "$kernel" -n "$m")
-  case $file in */updates/dkms/*) ;; *) echo "$m is not ours: $file"; exit 1 ;; esac
-  [[ $(modinfo -k "$kernel" -F vermagic "$m") == "$kernel "* ]] || { echo "$m is for another kernel"; exit 1; }
+  file=$(find "/lib/modules/$kernel/updates/dkms" -name "$m.ko*")
+  [ -n "$file" ] || { echo "$m was not installed"; exit 1; }
+  [[ $(modinfo -F vermagic "$file") == "$kernel "* ]] || { echo "$m is for another kernel"; exit 1; }
 done
 echo "== OK: beaglewire $version builds for $kernel"
