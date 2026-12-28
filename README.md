@@ -51,7 +51,9 @@ sudo beaglewire load mydesign.bin  # program your own design
 ```
 
 The FPGA forgets its design at power-off. To load one at every boot, set
-`BITSTREAM=mydesign.bin` in `/etc/default/beaglewire`.
+`BITSTREAM=mydesign.bin` in `/etc/default/beaglewire`. It loads late in the boot,
+about 46 seconds after the kernel starts on our board; until then the FPGA is
+not programmed.
 
 The FPGA appears as 16-bit words at physical address `0x01000000`. The FPGA
 side of the bus is `gateware/gpmc_to_wishbone.v`, which gives your design a
@@ -115,6 +117,7 @@ DKMS skips this build so as not to replace the kernel's own module.
 |------|--------|--------|
 | Driver compiles, no warnings | stock 6.18.6, 6.18.39, 6.18.53, 6.18.70, 7.3.10, 7.4.0 | 6 of 6 |
 | Same driver source and overlays, on the cape | custom 6.18.70 build | programs the FPGA; 0 errors in 533,620 bus reads |
+| Loading a design at boot | stock 6.18.70-bone69 | programmed about 46 s after the kernel starts; 0 errors in 653,667 bus reads |
 | `kernel/build.sh`, Mac with Colima | 6.18.70-bone69 | builds; same files as the stock package plus the FPGA modules. Boots; programs the FPGA; 0 errors in 658,162 bus reads |
 | Self-test design | simulation | 0 errors in 3,592 reads |
 | This package, on the cape | stock 6.18.70-bone69 | programs the FPGA; 0 errors in 667,375 bus reads |
