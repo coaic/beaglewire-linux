@@ -50,27 +50,23 @@ jobs:
           docker run --rm --platform linux/arm/v7 -v "$PWD:/src:ro"
           debian:trixie /src/ci/test-driver.sh "${{ matrix.kernel }}"
 
+  quick:
+    name: Quick checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: sudo apt-get update -q && sudo apt-get install -y -q iverilog device-tree-compiler
+      - run: ci/quick-checks.sh --all
+
   gateware:
     name: FPGA designs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: sudo apt-get update -q && sudo apt-get install -y -q iverilog yosys nextpnr-ice40 fpga-icestorm
-      - name: Simulate
-        run: |
-          make -C gateware sim
-          make -C examples/peripherals sim
+      - run: sudo apt-get update -q && sudo apt-get install -y -q yosys nextpnr-ice40 fpga-icestorm
       - name: Build, and check that both reach 100 MHz
         run: |
           make -B -C gateware
           make -B -C examples/peripherals
-
-  scripts:
-    name: Scripts
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: shellcheck kernel/build.sh kernel/in-container.sh ci/*.sh
-      - run: python3 -m py_compile tools/beaglewire tests/*.py examples/*/*.py
