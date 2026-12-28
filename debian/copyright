@@ -1,0 +1,29 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: beaglewire-linux
+
+Files: *
+Copyright: 2026 Shane MacPhillamy
+License: GPL-2
+
+Files: dkms/fpga-mgr.c
+Copyright: 2013-2015 Altera Corporation, 2017 Intel Corporation, 2013 Xilinx, Inc.
+License: GPL-2
+
+Files: dkms/ice40-spi.c
+Copyright: 2016 Joel Holdsworth
+License: GPL-2
+
+Files: overlays/include/dt-bindings/*
+Copyright: 2009 Nokia, 2009-2010 Texas Instruments, and the Linux kernel authors
+License: GPL-2
+
+Files: gateware/gpmc_to_wishbone.v
+Copyright: 2021 Omkar Bhilare
+License: GPL-2
+
+Files: gateware/pinmap.pcf
+Copyright: 2017 Patryk Mezydlo
+License: GPL-2
+
+License: GPL-2
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-2.

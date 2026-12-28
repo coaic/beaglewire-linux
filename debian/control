@@ -1,0 +1,15 @@
+Source: beaglewire
+Section: kernel
+Priority: optional
+Maintainer: Shane MacPhillamy <rcoaic@gmail.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-dkms, device-tree-compiler, cpp
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+
+Package: beaglewire
+Architecture: all
+Depends: ${misc:Depends}, python3:any, kmod
+Recommends: bbb.io-headers-6.18-bone
+Description: FPGA cape support for the BeagleWire on BeagleBone Black
+ Kernel modules (built with DKMS), U-Boot overlays and a command-line tool
+ for the BeagleWire iCE40HX4K cape on the stock BeagleBoard.org kernel.

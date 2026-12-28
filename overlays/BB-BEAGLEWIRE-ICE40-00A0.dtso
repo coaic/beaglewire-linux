@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * BeagleWire cape: iCE40HX4K configured over SPI1 by the mainline ice40-spi
+ * driver.
+ *
+ *   P9_21  gpio0_3    CDONE     (needs jumper JP1)
+ *   P9_25  gpio3_21   CRESET_B  (needs jumper JP2)
+ *   P9_28  spi1_cs0   SPI_SS
+ *   P9_29  spi1_d0    FPGA SDO / flash DQ0 (flash data in)
+ *   P9_30  spi1_d1    FPGA SDI / flash DQ1 (flash data out)
+ *   P9_31  spi1_sclk  SPI_SCK
+ *
+ * The M25PX32 flash shares every one of these nets, including chip select,
+ * but takes its input on D0 where the FPGA takes it on D1. The data direction
+ * is a controller-wide setting, so flash access needs a different overlay
+ * (with ti,pindir-d0-out-d1-in) and cannot be combined with this one.
+ *
+ * SPI1 and P9_25 are shared with HDMI audio: set
+ * disable_uboot_overlay_audio=1 in /boot/uEnv.txt.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pinctrl/am33xx.h>
+
+&{/chosen} {
+	overlays {
+		BB-BEAGLEWIRE-ICE40-00A0.kernel = "beaglewire-linux";
+	};
+};
+
+&ocp {
+	P9_21_pinmux { status = "disabled"; };
+	P9_25_pinmux { status = "disabled"; };
+	P9_28_pinmux { status = "disabled"; };
+	P9_29_pinmux { status = "disabled"; };
+	P9_30_pinmux { status = "disabled"; };
+	P9_31_pinmux { status = "disabled"; };
+};
+
+&am33xx_pinmux {
+	beaglewire_ice40_pins: pinmux_beaglewire_ice40_pins {
+		pinctrl-single,pins = <
+			/* The controller clocks RX from the pad, so SCLK needs its input enabled. */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_ACLKX, PIN_INPUT_PULLUP, MUX_MODE3)	/* P9_31 spi1_sclk */
+			/* Pulled up so the flash sees only 0xff while the FPGA is written. */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_FSX, PIN_INPUT_PULLUP, MUX_MODE3)	/* P9_29 spi1_d0 */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_AXR0, PIN_OUTPUT_PULLUP, MUX_MODE3)	/* P9_30 spi1_d1 */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKR, PIN_OUTPUT_PULLUP, MUX_MODE3)	/* P9_28 spi1_cs0 */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_OUTPUT, MUX_MODE7)		/* P9_25 gpio3_21 */
+			AM33XX_PADCONF(AM335X_PIN_SPI0_D0, PIN_INPUT, MUX_MODE7)		/* P9_21 gpio0_3 */
+		>;
+	};
+};
+
+&spi1 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&beaglewire_ice40_pins>;
+
+	beaglewire_fpga: fpga@0 {
+		compatible = "lattice,ice40-fpga-mgr";
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+		cdone-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio3 21 GPIO_ACTIVE_LOW>;
+	};
+};

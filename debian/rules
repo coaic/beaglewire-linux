@@ -1,0 +1,10 @@
+#!/usr/bin/make -f
+CPP := cpp
+export CPP
+
+%:
+	dh $@
+
+# Loading the design again on upgrade would interrupt a running one.
+override_dh_installsystemd:
+	dh_installsystemd --no-stop-on-upgrade --no-start

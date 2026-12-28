@@ -1,0 +1,101 @@
+From ea713d34ae0eaad7b98425ae3e1ea127631d3676 Mon Sep 17 00:00:00 2001
+From: bb-kernel builder <builder@localhost>
+Date: Mon, 28 Dec 2026 10:14:35 +1030
+Subject: [PATCH] fpga: fpga-mgr: add a write-only sysfs file to load an image
+
+Mainline has no userspace trigger for programming an FPGA: the manager
+only exposes read-only attributes, and FPGA regions act on device tree
+overlays applied at run time, which this kernel offers no interface for.
+
+Add /sys/class/fpga_manager/<fpga>/firmware. Writing an image name to it
+loads that image from the firmware search path.
+
+Local patch for the BeagleWire cape (iCE40HX4K, ice40-spi).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../ABI/testing/sysfs-class-fpga-manager      | 11 +++++
+ drivers/fpga/fpga-mgr.c                       | 40 +++++++++++++++++++
+ 2 files changed, 51 insertions(+)
+
+diff --git a/Documentation/ABI/testing/sysfs-class-fpga-manager b/Documentation/ABI/testing/sysfs-class-fpga-manager
+index d78689c..addbc4e 100644
+--- a/Documentation/ABI/testing/sysfs-class-fpga-manager
++++ b/Documentation/ABI/testing/sysfs-class-fpga-manager
+@@ -58,3 +58,14 @@ Description:	Read fpga manager status as a string.
+ 						  reconfiguration hardware
+ 		* reconfig fifo overflow error	- FIFO overflow detected by
+ 						  reconfiguration hardware
++
++What:		/sys/class/fpga_manager/<fpga>/firmware
++Date:		December 2026
++KernelVersion:	6.18
++Contact:	Local patch, not upstream
++Description:	Write-only. Writing the name of an image on the firmware
++		search path (e.g. a file in /lib/firmware) performs a full
++		reconfiguration of the FPGA with that image. The write
++		returns once programming has finished, and fails with the
++		driver's error code if it did not succeed or with EBUSY if
++		the manager is in use.
+diff --git a/drivers/fpga/fpga-mgr.c b/drivers/fpga/fpga-mgr.c
+index f6856aa..eccff7f 100644
+--- a/drivers/fpga/fpga-mgr.c
++++ b/drivers/fpga/fpga-mgr.c
+@@ -652,14 +652,54 @@ static ssize_t status_show(struct device *dev,
+ 	return len;
+ }
+ 
++static ssize_t firmware_store(struct device *dev,
++			      struct device_attribute *attr,
++			      const char *buf, size_t count)
++{
++	struct fpga_manager *mgr = to_fpga_manager(dev);
++	struct fpga_image_info *info;
++	size_t len = count;
++	int ret;
++
++	if (len && buf[len - 1] == '\n')
++		len--;
++	if (!len)
++		return -EINVAL;
++
++	info = fpga_image_info_alloc(dev);
++	if (!info)
++		return -ENOMEM;
++
++	info->firmware_name = devm_kasprintf(dev, GFP_KERNEL, "%.*s",
++					     (int)len, buf);
++	if (!info->firmware_name) {
++		ret = -ENOMEM;
++		goto out_free;
++	}
++
++	ret = fpga_mgr_lock(mgr);
++	if (ret)
++		goto out_free;
++
++	ret = fpga_mgr_load(mgr, info);
++	fpga_mgr_unlock(mgr);
++
++out_free:
++	fpga_image_info_free(info);
++
++	return ret ? ret : count;
++}
++
+ static DEVICE_ATTR_RO(name);
+ static DEVICE_ATTR_RO(state);
+ static DEVICE_ATTR_RO(status);
++static DEVICE_ATTR_WO(firmware);
+ 
+ static struct attribute *fpga_mgr_attrs[] = {
+ 	&dev_attr_name.attr,
+ 	&dev_attr_state.attr,
+ 	&dev_attr_status.attr,
++	&dev_attr_firmware.attr,
+ 	NULL,
+ };
+ ATTRIBUTE_GROUPS(fpga_mgr);
+-- 
+2.98.0
+

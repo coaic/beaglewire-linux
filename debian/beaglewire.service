@@ -1,0 +1,11 @@
+[Unit]
+Description=Load the BeagleWire FPGA design
+ConditionPathExists=/proc/device-tree/chosen/overlays/BB-BEAGLEWIRE-ICE40-00A0.kernel
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/beaglewire boot
+
+[Install]
+WantedBy=multi-user.target

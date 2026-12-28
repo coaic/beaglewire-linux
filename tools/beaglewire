@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Load and test FPGA designs on the BeagleWire cape."""
+import argparse
+import ctypes
+import glob
+import mmap
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+
+FW_ROOT = "/lib/firmware"
+FW_SUB = "beaglewire"
+DEFAULTS = "/etc/default/beaglewire"
+OVERLAYS = "/proc/device-tree/chosen/overlays"
+SPI_OVERLAY = "BB-BEAGLEWIRE-ICE40-00A0"
+BUS_OVERLAY = "BB-BEAGLEWIRE-GPMC-00A0"
+MANAGER = "Lattice iCE40 FPGA Manager"
+SYNC = bytes.fromhex("7eaa997e")
+GPMC_REGS = 0x50000000
+BUS_BASE = 0x01000000
+
+# modinfo and modprobe are not on an ordinary user's PATH in Debian.
+os.environ["PATH"] = os.environ.get("PATH", "") + ":/usr/sbin:/sbin"
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def die(msg):
+    sys.exit(f"beaglewire: {msg}")
+
+
+def overlay_loaded(name):
+    return os.path.exists(f"{OVERLAYS}/{name}.kernel")
+
+
+def module_available(name):
+    return subprocess.run(["modinfo", name], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def find_manager(wait=0):
+    end = time.monotonic() + wait
+    while True:
+        for d in glob.glob("/sys/class/fpga_manager/*"):
+            if read(d + "/name") == MANAGER:
+                return d
+        if time.monotonic() >= end:
+            return None
+        time.sleep(0.5)
+
+
+def need_root():
+    if os.geteuid():
+        die("run this with sudo")
+
+
+def load(name, wait=5):
+    if os.path.sep in name or os.path.isfile(name):
+        if not os.path.isfile(name):
+            die(f"{name}: no such file")
+        dest = f"{FW_ROOT}/{FW_SUB}/{os.path.basename(name)}"
+    else:
+        dest = f"{FW_ROOT}/{FW_SUB}/{name}"
+        if not os.path.isfile(dest):
+            die(f"{name}: not here, and not in {FW_ROOT}/{FW_SUB}")
+        name = dest
+    with open(name, "rb") as f:
+        if SYNC not in f.read(1024):
+            die(f"{name} is not an iCE40 bitstream")
+
+    subprocess.run(["modprobe", "ice40-spi"], stderr=subprocess.DEVNULL)
+    mgr = find_manager(wait)
+    if not mgr:
+        die("no FPGA found; run 'beaglewire check'")
+    if not os.path.exists(mgr + "/firmware"):
+        die("this kernel's own fpga-mgr has no 'firmware' file; see README")
+    if not (os.path.exists(dest) and os.path.samefile(name, dest)):
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(name, dest)
+    try:
+        with open(mgr + "/firmware", "w") as f:
+            f.write(f"{FW_SUB}/{os.path.basename(dest)}")
+    except OSError as e:
+        die(f"programming failed: {e.strerror}. If CDONE did not go high, "
+            "check that JP1 and JP2 are fitted ('dmesg' has details)")
+    print(f"{os.path.basename(dest)}: FPGA is {read(mgr + '/state')}")
+
+
+def cmd_load(args):
+    need_root()
+    load(args.design)
+
+
+def cmd_boot(_args):
+    need_root()
+    for line in read(DEFAULTS).splitlines():
+        key, _, val = line.partition("=")
+        if key.strip() == "BITSTREAM" and val.strip(" \"'"):
+            return load(val.strip(" \"'"), wait=60)
+    print(f"no BITSTREAM set in {DEFAULTS}")
+
+
+def cmd_check(_args):
+    kver = os.uname().release
+    uenv = [l.split("#")[0].strip() for l in read("/boot/uEnv.txt").splitlines()]
+    mgr = find_manager()
+    bad = 0
+
+    def report(ok, what, hint):
+        nonlocal bad
+        bad += not ok
+        print(f"[{'ok' if ok else '!!'}] {what}" + ("" if ok else f"\n     {hint}"))
+
+    print(f"kernel {kver}")
+    report(module_available("ice40-spi"), "ice40-spi module",
+           f"sudo apt install linux-headers-{kver} && sudo dkms autoinstall")
+    report(overlay_loaded(SPI_OVERLAY), "programming overlay (SPI1)",
+           f"add to /boot/uEnv.txt and reboot: "
+           f"uboot_overlay_addr0={SPI_OVERLAY}.dtbo")
+    report(overlay_loaded(BUS_OVERLAY), "bus overlay (GPMC)",
+           f"add to /boot/uEnv.txt and reboot: "
+           f"uboot_overlay_addr1={BUS_OVERLAY}.dtbo")
+    for key, why in (("emmc", "eMMC shares the GPMC pins"),
+                     ("video", "HDMI audio shares the SPI1 pins"),
+                     ("audio", "HDMI audio shares the SPI1 pins")):
+        line = f"disable_uboot_overlay_{key}=1"
+        report(line in uenv, f"onboard {key} disabled", f"{why}; add {line}")
+    report(mgr is not None, "FPGA driver bound", "see 'dmesg | grep -i ice40'")
+    if mgr:
+        report(os.path.exists(mgr + "/firmware"), "firmware file present",
+               "the kernel's own fpga-mgr is in use; see README")
+        print(f"     FPGA state: {read(mgr + '/state')}"
+              " ('unknown' means not programmed yet)")
+    sys.exit(bool(bad))
+
+
+def cmd_test(args):
+    need_root()
+    if not overlay_loaded(BUS_OVERLAY):
+        die("the bus overlay is not loaded; run 'beaglewire check'")
+    load("selftest.bin")
+    fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
+    regs = mmap.mmap(fd, 4096, offset=GPMC_REGS)
+    cfg1 = ctypes.c_uint32.from_buffer(regs, 0x90).value
+    cfg7 = ctypes.c_uint32.from_buffer(regs, 0xA8).value
+    if (cfg1, cfg7) != (0x28001203, 0xF41):
+        die(f"unexpected GPMC setup: CONFIG1={cfg1:#x} CONFIG7={cfg7:#x}")
+    words = (ctypes.c_uint16 * 32).from_buffer(mmap.mmap(fd, 4096, offset=BUS_BASE))
+    shadow = [random.randrange(65536) for _ in words]
+    errors = reads = 0
+    for a, v in enumerate(shadow):
+        words[a] = v
+    end = time.monotonic() + args.seconds
+    while time.monotonic() < end:
+        for _ in range(1000):
+            a = random.randrange(32)
+            if random.random() < 0.5:
+                shadow[a] = random.randrange(65536)
+                words[a] = shadow[a]
+            else:
+                errors += words[a] != shadow[a]
+                reads += 1
+    for a, v in enumerate(shadow):
+        errors += words[a] != v
+        reads += 1
+    words[0] = 5
+    print(f"bus: {errors} errors in {reads} reads; the LEDs should now show 5")
+    sys.exit(bool(errors))
+
+
+def main():
+    p = argparse.ArgumentParser(prog="beaglewire", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("load", help="program the FPGA with a .bin file")
+    s.add_argument("design", help=f"a file, or a name in {FW_ROOT}/{FW_SUB}")
+    s.set_defaults(func=cmd_load)
+    s = sub.add_parser("check", help="find out what is missing")
+    s.set_defaults(func=cmd_check)
+    s = sub.add_parser("test", help="load the self-test and exercise the bus")
+    s.add_argument("--seconds", type=float, default=5)
+    s.set_defaults(func=cmd_test)
+    s = sub.add_parser("boot", help=f"load the design named in {DEFAULTS}")
+    s.set_defaults(func=cmd_boot)
+    args = p.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

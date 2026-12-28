@@ -1,0 +1,3 @@
+# Design to load at boot: a file name in /lib/firmware/beaglewire, or a full
+# path. Empty loads nothing and leaves the FPGA in reset.
+BITSTREAM=

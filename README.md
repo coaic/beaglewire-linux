@@ -1,0 +1,117 @@
+# beaglewire-linux
+
+Use the [BeagleWire](https://github.com/BeagleWire/BeagleWire) iCE40HX4K FPGA
+cape on a BeagleBone Black with current Debian and the **stock** BeagleBoard.org
+kernel. No custom kernel, `config-pin` or cape manager.
+
+You get:
+
+- the mainline `ice40-spi` driver, built for your kernel by DKMS, which
+  programs the FPGA directly over SPI1
+- two U-Boot overlays: one to program the FPGA, one to talk to it over the
+  GPMC bus
+- a `beaglewire` command to load designs, find problems and test the bus
+
+**Status: 0.1.0, first release, tested on one board.** See [Tested](#tested).
+
+**Following a guide from 2017 to 2021**, or stuck on `config-pin`, `flashrom` or
+`BW-ICE40Cape`? Start with [Coming from an older guide](docs/from-older-guides.md).
+
+## Install
+
+You need a BeagleBone Black booting Debian 13 from SD card (the bus shares its
+pins with the onboard eMMC), and the cape with jumpers **JP1 and JP2** fitted.
+
+```bash
+sudo apt install bbb.io-headers-6.18-bone      # match your kernel series
+wget https://github.com/coaic/beaglewire-linux/releases/download/v0.1.0/beaglewire_0.1.0_all.deb
+sudo apt install ./beaglewire_0.1.0_all.deb
+```
+
+The headers package keeps headers in step with kernel updates, so DKMS can
+rebuild the driver each time.
+
+Edit `/boot/uEnv.txt` so it contains these lines, then reboot:
+
+```
+enable_uboot_overlays=1
+uboot_overlay_addr0=BB-BEAGLEWIRE-ICE40-00A0.dtbo
+uboot_overlay_addr1=BB-BEAGLEWIRE-GPMC-00A0.dtbo
+disable_uboot_overlay_emmc=1
+disable_uboot_overlay_video=1
+disable_uboot_overlay_audio=1
+```
+
+## Use
+
+```bash
+beaglewire check                   # what is missing, and how to fix it
+sudo beaglewire test               # load the self-test and exercise the bus
+sudo beaglewire load mydesign.bin  # program your own design
+```
+
+The FPGA forgets its design at power-off. To load one at every boot, set
+`BITSTREAM=mydesign.bin` in `/etc/default/beaglewire`.
+
+The FPGA appears as 16-bit words at physical address `0x01000000`. The FPGA
+side of the bus is `gateware/gpmc_to_wishbone.v`, which gives your design a
+[Wishbone](https://en.wikipedia.org/wiki/Wishbone_(computer_bus)) bus to attach
+peripherals to. `gateware/selftest.v` is a small complete example.
+
+## If it does not work
+
+| You see | It means |
+|---------|----------|
+| Flash ID reads as all `0xFF` or all `0x00` | Stock `BB-SPIDEV1` sends data on the flash's *output* pin. See [Wiring](#wiring). You do not need the flash to use the FPGA. |
+| SPI `CH0CTRL` shows EN = 0 | Normal. The driver clears it after every transfer. |
+| Not sure SPI1 works at all | Remove the cape, load `BB-SPIDEV1-00A0.dtbo`, wire P9_29 to P9_30 and run `tests/spi_loopback.py`. |
+| "programming failed" | CDONE did not go high. Check JP1 and JP2, and that the design is for the HX4K in the TQ144 package. |
+| No FPGA found after a kernel update | Headers are missing: `sudo apt install linux-headers-$(uname -r) && sudo dkms autoinstall` |
+| Old `.bin` files behave unlike their source | Some prebuilt files in the BeagleWire repo are older than the source beside them. Rebuild them. |
+
+## Wiring
+
+| BeagleBone | Signal | FPGA | Flash |
+|------------|--------|------|-------|
+| P9_21 (gpio0_3) | CDONE, via JP1 | CDONE | |
+| P9_25 (gpio3_21) | CRESET, via JP2 | CRESET_B | |
+| P9_28 (spi1_cs0) | SPI_SS | SS | S# |
+| P9_29 (spi1_d0) | SPI_MISO | SDO | DQ0, data **in** |
+| P9_30 (spi1_d1) | SPI_MOSI | SDI | DQ1, data **out** |
+| P9_31 (spi1_sclk) | SPI_SCK | SCK | C |
+
+The FPGA and the flash take their data on opposite pins, and the direction is
+one setting for the whole SPI controller. This package programs the FPGA only.
+
+## Why there is a patched driver
+
+Mainline can program the FPGA but offers no way to ask for it from the command
+line. `dkms/fpga-mgr.c` is the Linux 6.18.70 file plus
+`dkms/fpga-mgr-firmware.patch`, which adds one write-only file,
+`/sys/class/fpga_manager/<fpga>/firmware`. `dkms/ice40-spi.c` is unmodified.
+
+BeagleBoard.org kernels do not currently enable `CONFIG_FPGA`. If yours does,
+DKMS skips this build so as not to replace the kernel's own module.
+
+## Tested
+
+| What | Kernel | Result |
+|------|--------|--------|
+| Driver compiles, no warnings | stock 6.18.6, 6.18.39, 6.18.53, 6.18.70, 7.3.10, 7.4.0 | 6 of 6 |
+| Same driver source and overlays, on the cape | custom 6.18.70 build | programs the FPGA; 0 errors in 533,620 bus reads |
+| `kernel/build.sh`, Mac with Colima | 6.18.70-bone69 | builds; same files as the stock package plus the FPGA modules. Not booted. |
+| Self-test design | simulation | 0 errors in 3,592 reads |
+| This package, on the cape | stock 6.18.70-bone69 | programs the FPGA; 0 errors in 667,375 bus reads |
+
+## Building
+
+`make` builds the overlays, `make -C gateware` the self-test design, and
+`dpkg-buildpackage -us -uc -b` the Debian package. To build a whole kernel, on a
+Mac or on Linux, see [`kernel/`](kernel).
+
+## Credits and licence
+
+GPL-2.0-only. This builds on the work of Michael Welling (BeagleWire hardware),
+Patryk Mężydło (GSoC 2017 software and bus timings) and Omkar Bhilare (GSoC
+2021, GPMC to Wishbone bridge). The drivers are from the Linux kernel, by Alan
+Tull and Joel Holdsworth.
