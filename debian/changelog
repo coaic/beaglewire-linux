@@ -1,3 +1,12 @@
+beaglewire (0.2.0) UNRELEASED; urgency=medium
+
+  * New overlay BB-BEAGLEWIRE-FLASH-00A0 and 'beaglewire flash' command, to
+    read and write the cape's flash.
+  * 'beaglewire test --no-load' tests a design that is already in the FPGA.
+  * 'beaglewire check' understands the flash overlay.
+
+ -- Shane MacPhillamy <rcoaic@gmail.com>  Mon, 28 Dec 2026 15:00:00 +1030
+
 beaglewire (0.1.1) trixie; urgency=medium
 
   * Programming overlay: drive the FPGA reset line open-drain, so that the

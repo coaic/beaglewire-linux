@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * BeagleWire cape: the onboard SPI flash, as an MTD device named "beaglewire".
+ * Use it instead of BB-BEAGLEWIRE-ICE40-00A0, only while reading or writing
+ * the flash.
+ *
+ *   P9_25  gpio3_21   CRESET_B, held low so the FPGA stays off the bus
+ *                     (needs jumper JP2)
+ *   P9_28  spi1_cs0   SPI_SS
+ *   P9_29  spi1_d0    flash DQ0, data to the flash
+ *   P9_30  spi1_d1    flash DQ1, data from the flash
+ *   P9_31  spi1_sclk  SPI_SCK
+ *
+ * The FPGA takes its data on the opposite pin, and the direction is one
+ * setting for the whole controller, so the two overlays cannot be combined.
+ *
+ * The schematic names an M25PX32 and the parts list a Macronix MX25L3206E, so
+ * the chip is identified when it is found.
+ *
+ * SPI1 and P9_25 are shared with HDMI audio: set
+ * disable_uboot_overlay_audio=1 in /boot/uEnv.txt.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pinctrl/am33xx.h>
+
+&{/chosen} {
+	overlays {
+		BB-BEAGLEWIRE-FLASH-00A0.kernel = "beaglewire-linux";
+	};
+};
+
+&ocp {
+	P9_25_pinmux { status = "disabled"; };
+	P9_28_pinmux { status = "disabled"; };
+	P9_29_pinmux { status = "disabled"; };
+	P9_30_pinmux { status = "disabled"; };
+	P9_31_pinmux { status = "disabled"; };
+};
+
+&am33xx_pinmux {
+	beaglewire_flash_pins: pinmux_beaglewire_flash_pins {
+		pinctrl-single,pins = <
+			/* The controller clocks RX from the pad, so SCLK needs its input enabled. */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_ACLKX, PIN_INPUT_PULLUP, MUX_MODE3)	/* P9_31 spi1_sclk */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_FSX, PIN_OUTPUT_PULLUP, MUX_MODE3)	/* P9_29 spi1_d0 */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_AXR0, PIN_INPUT_PULLUP, MUX_MODE3)	/* P9_30 spi1_d1 */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKR, PIN_OUTPUT_PULLUP, MUX_MODE3)	/* P9_28 spi1_cs0 */
+			AM33XX_PADCONF(AM335X_PIN_MCASP0_AHCLKX, PIN_INPUT, MUX_MODE7)		/* P9_25 gpio3_21 */
+		>;
+	};
+};
+
+&gpio3 {
+	beaglewire_fpga_reset {
+		gpio-hog;
+		gpios = <21 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "beaglewire-creset";
+	};
+};
+
+&spi1 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&beaglewire_flash_pins>;
+	ti,pindir-d0-out-d1-in;
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+		label = "beaglewire";
+	};
+};

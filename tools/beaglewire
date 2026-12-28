@@ -3,11 +3,13 @@
 """Load and test FPGA designs on the BeagleWire cape."""
 import argparse
 import ctypes
+import fcntl
 import glob
 import mmap
 import os
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -22,6 +24,8 @@ MANAGER = "Lattice iCE40 FPGA Manager"
 SYNC = bytes.fromhex("7eaa997e")
 GPMC_REGS = 0x50000000
 BUS_BASE = 0x01000000
+FLASH_OVERLAY = "BB-BEAGLEWIRE-FLASH-00A0"
+FLASH_NAME = "beaglewire"
 
 # modinfo and modprobe are not on an ordinary user's PATH in Debian.
 os.environ["PATH"] = os.environ.get("PATH", "") + ":/usr/sbin:/sbin"
@@ -122,11 +126,18 @@ def cmd_check(_args):
         print(f"[{'ok' if ok else '!!'}] {what}" + ("" if ok else f"\n     {hint}"))
 
     print(f"kernel {kver}")
-    report(module_available("ice40-spi"), "ice40-spi module",
-           f"sudo apt install linux-headers-{kver} && sudo dkms autoinstall")
-    report(overlay_loaded(SPI_OVERLAY), "programming overlay (SPI1)",
-           f"add to /boot/uEnv.txt and reboot: "
-           f"uboot_overlay_addr0={SPI_OVERLAY}.dtbo")
+    flash_mode = overlay_loaded(FLASH_OVERLAY)
+    if flash_mode:
+        print("     flash overlay loaded: the FPGA is held in reset. To program it from\n"
+              f"     Linux again, set uboot_overlay_addr0={SPI_OVERLAY}.dtbo and reboot")
+        report(find_flash() is not None, "flash found", "sudo beaglewire flash info")
+    else:
+        report(module_available("ice40-spi"), "ice40-spi module",
+               f"sudo apt install linux-headers-{kver} && sudo dkms autoinstall")
+        report(overlay_loaded(SPI_OVERLAY), "programming overlay (SPI1)",
+               f"add to /boot/uEnv.txt and reboot: "
+               f"uboot_overlay_addr0={SPI_OVERLAY}.dtbo\n"
+               "     (leave it out if the FPGA loads its design from the flash)")
     report(overlay_loaded(BUS_OVERLAY), "bus overlay (GPMC)",
            f"add to /boot/uEnv.txt and reboot: "
            f"uboot_overlay_addr1={BUS_OVERLAY}.dtbo")
@@ -135,7 +146,8 @@ def cmd_check(_args):
                      ("audio", "HDMI audio shares the SPI1 pins")):
         line = f"disable_uboot_overlay_{key}=1"
         report(line in uenv, f"onboard {key} disabled", f"{why}; add {line}")
-    report(mgr is not None, "FPGA driver bound", "see 'dmesg | grep -i ice40'")
+    if overlay_loaded(SPI_OVERLAY):
+        report(mgr is not None, "FPGA driver bound", "see 'dmesg | grep -i ice40'")
     if mgr:
         report(os.path.exists(mgr + "/firmware"), "firmware file present",
                "the kernel's own fpga-mgr is in use; see README")
@@ -148,7 +160,8 @@ def cmd_test(args):
     need_root()
     if not overlay_loaded(BUS_OVERLAY):
         die("the bus overlay is not loaded; run 'beaglewire check'")
-    load("selftest.bin")
+    if not args.no_load:
+        load("selftest.bin")
     fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
     regs = mmap.mmap(fd, 4096, offset=GPMC_REGS)
     cfg1 = ctypes.c_uint32.from_buffer(regs, 0x90).value
@@ -178,6 +191,137 @@ def cmd_test(args):
     sys.exit(bool(errors))
 
 
+def find_flash():
+    for d in glob.glob("/sys/class/mtd/mtd*"):
+        if read(d + "/name") == FLASH_NAME and not d.endswith("ro"):
+            return d
+    return None
+
+
+def wake_flash():
+    """The FPGA can leave the flash in deep power-down after reading it at
+    power-on. It then ignores everything except the wake-up command, so the
+    kernel's driver does not find it."""
+    for path in glob.glob("/sys/bus/spi/devices/*"):
+        if "jedec,spi-nor" in read(path + "/of_node/compatible"):
+            break
+    else:
+        die("the flash is not on the SPI bus; see 'dmesg'")
+    dev, drivers = os.path.basename(path), "/sys/bus/spi/drivers"
+
+    def put(file, text):
+        with open(file, "w") as f:
+            f.write(text)
+
+    subprocess.run(["modprobe", "-a", "spidev", "spi-nor"])
+    if os.path.exists(path + "/driver"):
+        put(path + "/driver/unbind", dev)
+    put(path + "/driver_override", "spidev")
+    try:
+        put(drivers + "/spidev/bind", dev)
+        node = "/dev/" + dev.replace("spi", "spidev")
+        end = time.monotonic() + 5
+        while not os.path.exists(node) and time.monotonic() < end:
+            time.sleep(0.05)
+        with open(node, "wb", buffering=0) as f:
+            f.write(b"\xab")
+        time.sleep(0.001)
+        put(drivers + "/spidev/unbind", dev)
+    finally:
+        put(path + "/driver_override", "\n")
+    try:
+        put(drivers + "/spi-nor/bind", dev)
+    except OSError:
+        pass
+
+
+def open_flash():
+    need_root()
+    if not overlay_loaded(FLASH_OVERLAY):
+        die(f"the flash overlay is not loaded. In /boot/uEnv.txt set "
+            f"uboot_overlay_addr0={FLASH_OVERLAY}.dtbo and reboot")
+    if not find_flash():
+        wake_flash()
+    flash = find_flash()
+    if not flash:
+        die("the flash does not answer; check that JP2 is fitted ('dmesg' has details)")
+    return flash
+
+
+def flash_read(flash, size):
+    with open("/dev/" + os.path.basename(flash), "rb") as f:
+        data = f.read(size)
+    if len(data) != size:
+        die(f"read {len(data)} bytes, expected {size}")
+    return data
+
+
+def flash_info(flash):
+    size = int(read(flash + "/size"))
+    chip = [read(f"{flash}/device/spi-nor/{n}") for n in ("manufacturer", "partname", "jedec_id")]
+    print(f"flash: {' '.join(c for c in chip if c) or 'unknown chip'}, {size // 1024} KiB")
+    data = flash_read(flash, size)
+    used = len(data.rstrip(b"\xff"))
+    if not used:
+        print("contents: blank")
+    else:
+        print(f"contents: {'an iCE40 design' if SYNC in data[:1024] else 'not an iCE40 design'}, "
+              f"last used byte {used - 1:#x}")
+
+
+def flash_save(flash, name):
+    data = flash_read(flash, int(read(flash + "/size")))
+    try:
+        with open(name, "xb") as f:
+            f.write(data)
+    except FileExistsError:
+        die(f"{name} already exists")
+    print(f"saved {len(data)} bytes to {name}")
+
+
+def flash_write(flash, name):
+    try:
+        with open(name, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        die(f"{name}: {e.strerror}")
+    size, block = int(read(flash + "/size")), int(read(flash + "/erasesize"))
+    # A whole-chip copy from 'save' is accepted as it is, blank or not.
+    if len(data) != size and SYNC not in data[:1024]:
+        die(f"{name} is not an iCE40 bitstream")
+    if len(data) > size:
+        die(f"{name} is larger than the flash")
+    data += b"\xff" * (-len(data) % block)
+    memerase = 0x40084D02                       # _IOW('M', 2, struct erase_info_user)
+    fd = os.open("/dev/" + os.path.basename(flash), os.O_RDWR)
+    try:
+        for at in range(0, len(data), block):
+            part = data[at:at + block]
+            if os.pread(fd, block, at) == part:
+                continue
+            fcntl.ioctl(fd, memerase, struct.pack("II", at, block))
+            if part.strip(b"\xff") and os.pwrite(fd, part, at) != block:
+                die(f"short write at {at:#x}")
+    except OSError as e:
+        die(f"writing failed at {at:#x}: {e.strerror}. The flash is now incomplete; "
+            "write it again")
+    finally:
+        os.close(fd)
+    if flash_read(flash, len(data)) != data:
+        die("the flash does not match after writing; write it again")
+    print(f"wrote and verified {os.path.basename(name)}")
+
+
+def cmd_flash(args):
+    flash = open_flash()
+    if args.action == "info":
+        flash_info(flash)
+    elif not args.file:
+        die(f"flash {args.action} needs a file name")
+    else:
+        {"save": flash_save, "write": flash_write}[args.action](flash, args.file)
+
+
 def main():
     p = argparse.ArgumentParser(prog="beaglewire", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -188,9 +332,15 @@ def main():
     s.set_defaults(func=cmd_check)
     s = sub.add_parser("test", help="load the self-test and exercise the bus")
     s.add_argument("--seconds", type=float, default=5)
+    s.add_argument("--no-load", action="store_true",
+                   help="use the self-test already in the FPGA, for example from the flash")
     s.set_defaults(func=cmd_test)
     s = sub.add_parser("boot", help=f"load the design named in {DEFAULTS}")
     s.set_defaults(func=cmd_boot)
+    s = sub.add_parser("flash", help="read or write the cape's flash (needs its own overlay)")
+    s.add_argument("action", choices=("info", "save", "write"))
+    s.add_argument("file", nargs="?", help="where to save the whole flash, or the design to write")
+    s.set_defaults(func=cmd_flash)
     args = p.parse_args()
     args.func(args)
 
