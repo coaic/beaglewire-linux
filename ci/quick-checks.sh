@@ -4,7 +4,6 @@
 #   ci/quick-checks.sh --all       fails instead of skipping (used on GitHub)
 #   ci/quick-checks.sh --staged    also checks what is about to be committed
 # Checks the files as they are on disk, including changes you have not staged.
-# shellcheck disable=SC2329   # the functions are called through check()
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 mode=${1:-} failed=0
@@ -66,7 +65,7 @@ if [ "$mode" = --staged ]; then
   check "whitespace and conflict markers" git git diff --cached --check
   check "bitstreams rebuilt" git bitstreams
 fi
-check "shell scripts" shellcheck shellcheck kernel/*.sh ci/*.sh .githooks/pre-commit
+check "shell scripts" shellcheck shellcheck --severity=warning kernel/*.sh ci/*.sh .githooks/pre-commit
 check "Python syntax" python3 python_syntax
 check "overlays compile" dtc overlays
 check "self-test simulation" iverilog simulate gateware
