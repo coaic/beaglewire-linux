@@ -14,7 +14,7 @@ drivers, so many of the *commands* in those guides now fail.
 | `enable_uboot_cape_universal=1` | Not needed |
 | `BW-ICE40Cape-00A0.dtbo`, `BW-ICE40CapeV2-00A0.dtbo` | `BB-BEAGLEWIRE-ICE40-00A0.dtbo` and `BB-BEAGLEWIRE-GPMC-00A0.dtbo` |
 | Replace `am335x-boneblack-uboot-univ.dtb` | Not needed |
-| `make load_spi`, or `flashrom` then the RST button | `sudo beaglewire load design.bin` |
+| `make load_spi`, or `flashrom` then the RST button | `sudo beaglewire load design.bin`, or [write the flash](../README.md#load-a-design-at-power-on-from-the-flash) |
 | Build and `insmod` the FPGA loader module | `ice40-spi` from this package |
 | Build a kernel with `CONFIG_FPGA_MGR_ICE40_SPI` | Not needed; see [`kernel/`](../kernel) if you want one anyway |
 | `bridge_lib/memmap -a 00 -w 0005` | Still the same bus and address, `0x01000000`. Not retested here. |

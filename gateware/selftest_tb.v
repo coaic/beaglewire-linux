@@ -12,7 +12,17 @@ module tb;
   task gck; begin for(k=0;k<(clkstop?5:7);k=k+1) begin gclk=1; #20; gclk=0; #20; end end endtask
   task wr(input [4:0] x,input [15:0] v); fork gck; begin csn=0; advn=0; drv=1; ado=x; #40 wen=0; ado=v; #40 advn=1; #120 csn=1; wen=1; #80 drv=0; end join endtask
   task rd(input [4:0] x); fork gck; begin csn=0; advn=0; drv=1; ado=x; #40 oen=0; drv=0; #40 advn=1; #119 got=ad; #1 csn=1; oen=1; #80; end join endtask
+  // In the FPGA, registers without an initial value start at 0. Do the same here.
+  initial #0.001 begin
+    if (dut.bridge.csn_first_stage===1'bx) dut.bridge.csn_first_stage=0;
+    if (dut.bridge.wen_first_stage===1'bx) dut.bridge.wen_first_stage=0;
+    if (dut.bridge.oen_first_stage===1'bx) dut.bridge.oen_first_stage=0;
+    if (dut.bridge.csn_final===1'bx) dut.bridge.csn_final=0;
+    if (dut.bridge.wen_final===1'bx) dut.bridge.wen_final=0;
+    if (dut.bridge.oen_final===1'bx) dut.bridge.oen_final=0;
+  end
   initial begin #200;
+    if (dut.written !== 0) begin bad=bad+1; $display("a write happened at start-up"); end
     for(s=0;s<20;s=s+1) begin
       ph=0.7; clkstop=s[0]; #30;
       for(i=0;i<32;i=i+1) begin shadow[i]=$random; wr(i[4:0],shadow[i]); end

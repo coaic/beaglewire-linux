@@ -8,8 +8,8 @@ You get:
 
 - the mainline `ice40-spi` driver, built for your kernel by DKMS, which
   programs the FPGA directly over SPI1
-- two U-Boot overlays: one to program the FPGA, one to talk to it over the
-  GPMC bus
+- U-Boot overlays to program the FPGA, to talk to it over the GPMC bus, and to
+  write the cape's flash
 - a `beaglewire` command to load designs, find problems and test the bus
 
 **Status: 0.1.1, early release, tested on one board.** See [Tested](#tested).
@@ -71,12 +71,40 @@ LEDs, PWM and a UART on one bus, ready to extend.
 
 | You see | It means |
 |---------|----------|
-| Flash ID reads as all `0xFF` or all `0x00` | Stock `BB-SPIDEV1` sends data on the flash's *output* pin. See [Wiring](#wiring). You do not need the flash to use the FPGA. |
+| Flash ID reads as all `0xFF` or all `0x00` | Stock `BB-SPIDEV1` sends data on the flash's *output* pin. Use `BB-BEAGLEWIRE-FLASH-00A0`. The flash may also be asleep: the FPGA can leave it that way after power-on, and `beaglewire flash` wakes it. |
 | SPI `CH0CTRL` shows EN = 0 | Normal. The driver clears it after every transfer. |
 | Not sure SPI1 works at all | Remove the cape, load `BB-SPIDEV1-00A0.dtbo`, wire P9_29 to P9_30 and run `tests/spi_loopback.py`. |
 | "programming failed" | CDONE did not go high. Check JP1 and JP2, and that the design is for the HX4K in the TQ144 package. |
 | No FPGA found after a kernel update | Headers are missing: `sudo apt install linux-headers-$(uname -r) && sudo dkms autoinstall` |
 | Old `.bin` files behave unlike their source | Some prebuilt files in the BeagleWire repo are older than the source beside them. Rebuild them. |
+
+## Load a design at power-on, from the flash
+
+The FPGA can load a design from the cape's flash as soon as it has power,
+instead of late in the boot. Writing the flash takes its own overlay, so there
+are two reboots.
+
+1. In `/boot/uEnv.txt`, change the programming overlay to the flash overlay, and
+   reboot:
+
+   ```
+   uboot_overlay_addr0=BB-BEAGLEWIRE-FLASH-00A0.dtbo
+   ```
+
+2. Write your design:
+
+   ```bash
+   sudo beaglewire flash info                 # what is there now
+   sudo beaglewire flash save old-flash.bin   # keep a copy
+   sudo beaglewire flash write mydesign.bin   # write and verify
+   ```
+
+3. Comment out the `uboot_overlay_addr0` line and reboot. Keep
+   `uboot_overlay_addr1`, which is the bus.
+
+With no overlay on the SPI pins, you cannot program the FPGA from Linux. To go
+back, set `uboot_overlay_addr0=BB-BEAGLEWIRE-ICE40-00A0.dtbo` and reboot; Linux
+then resets the FPGA as it starts, whatever is in the flash.
 
 ## Build your own kernel on a Mac
 
@@ -106,7 +134,7 @@ patches, installing the result and going back.
 | P9_31 (spi1_sclk) | SPI_SCK | SCK | C |
 
 The FPGA and the flash take their data on opposite pins, and the direction is
-one setting for the whole SPI controller. This package programs the FPGA only.
+one setting for the whole SPI controller. That is why each has its own overlay.
 
 ## Why there is a patched driver
 
@@ -124,6 +152,7 @@ DKMS skips this build so as not to replace the kernel's own module.
 |------|--------|--------|
 | Driver compiles, no warnings | stock 6.18.6, 6.18.39, 6.18.53, 6.18.70, 7.3.10, 7.4.0 | 6 of 6 |
 | Same driver source and overlays, on the cape | custom 6.18.70 build | programs the FPGA; 0 errors in 533,620 bus reads |
+| Flash (Macronix, 4 MB) | stock 6.18.70-bone69 | wrote and verified a design; the FPGA loaded it by itself after a reboot and at a cold power-on; 0 errors in 668,987 bus reads |
 | Loading a design at boot | stock 6.18.70-bone69 | programmed about 46 s after the kernel starts; 0 errors in 653,667 bus reads |
 | `kernel/build.sh`, Mac with Colima | 6.18.70-bone69 | builds; same files as the stock package plus the FPGA modules. Boots; programs the FPGA; 0 errors in 658,162 bus reads |
 | Self-test design | simulation | 0 errors in 3,592 reads |

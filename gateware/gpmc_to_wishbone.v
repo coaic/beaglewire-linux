@@ -93,6 +93,13 @@ initial begin
     csn_bridge         <= 1'b1;
     wen_bridge         <= 1'b1;
     oen_bridge         <= 1'b1;
+    // Without these the FPGA starts them at 0, which looks like a write.
+    csn_first_stage    <= 1'b1;
+    wen_first_stage    <= 1'b1;
+    oen_first_stage    <= 1'b1;
+    csn_final          <= 1'b1;
+    wen_final          <= 1'b1;
+    oen_final          <= 1'b1;
 end
 
 
