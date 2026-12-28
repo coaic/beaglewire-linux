@@ -71,3 +71,4 @@ jobs:
           make -B -C gateware
           make -B -C examples/peripherals
           make -B -C examples/seven_segment
+          make -B -C examples/hdmi
