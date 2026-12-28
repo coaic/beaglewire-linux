@@ -17,3 +17,6 @@ gateware/*.vvp
 __pycache__/
 /dist/
 /kernel/out/
+examples/*/*.json
+examples/*/*.asc
+examples/*/*.vvp

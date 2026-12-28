@@ -58,7 +58,9 @@ not programmed.
 The FPGA appears as 16-bit words at physical address `0x01000000`. The FPGA
 side of the bus is `gateware/gpmc_to_wishbone.v`, which gives your design a
 [Wishbone](https://en.wikipedia.org/wiki/Wishbone_(computer_bus)) bus to attach
-peripherals to. `gateware/selftest.v` is a small complete example.
+peripherals to. `gateware/selftest.v` is a
+small complete example, and [`examples/peripherals`](examples/peripherals) has
+LEDs, PWM and a UART on one bus, ready to extend.
 
 ## If it does not work
 
