@@ -1,4 +1,4 @@
-beaglewire (0.2.0) UNRELEASED; urgency=medium
+beaglewire (0.2.0) trixie; urgency=medium
 
   * New overlay BB-BEAGLEWIRE-FLASH-00A0 and 'beaglewire flash' command, to
     read and write the cape's flash.

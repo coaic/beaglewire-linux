@@ -12,7 +12,7 @@ You get:
   write the cape's flash
 - a `beaglewire` command to load designs, find problems and test the bus
 
-**Status: 0.1.1, early release, tested on one board.** See [Tested](#tested).
+**Status: 0.2.0, early release, tested on one board.** See [Tested](#tested).
 
 **Following a guide from 2017 to 2021**, or stuck on `config-pin`, `flashrom` or
 `BW-ICE40Cape`? Start with [Coming from an older guide](docs/from-older-guides.md).
@@ -24,8 +24,8 @@ pins with the onboard eMMC), and the cape with jumpers **JP1 and JP2** fitted.
 
 ```bash
 sudo apt install bbb.io-headers-6.18-bone      # match your kernel series
-wget https://github.com/coaic/beaglewire-linux/releases/download/v0.1.1/beaglewire_0.1.1_all.deb
-sudo apt install ./beaglewire_0.1.1_all.deb
+wget https://github.com/coaic/beaglewire-linux/releases/download/v0.2.0/beaglewire_0.2.0_all.deb
+sudo apt install ./beaglewire_0.2.0_all.deb
 ```
 
 The headers package keeps headers in step with kernel updates, so DKMS can
