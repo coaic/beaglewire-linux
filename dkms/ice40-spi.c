@@ -164,7 +164,7 @@ static int ice40_fpga_probe(struct spi_device *spi)
 	}
 
 	/* Set up the GPIOs */
-	priv->cdone = devm_gpiod_get(dev, "cdone", GPIOD_IN);
+	priv->cdone = devm_gpiod_get(dev, "cdone");
 	if (IS_ERR(priv->cdone)) {
 		ret = PTR_ERR(priv->cdone);
 		dev_err(dev, "Failed to get CDONE GPIO: %d\n", ret);

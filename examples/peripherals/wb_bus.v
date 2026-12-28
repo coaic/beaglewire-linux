@@ -24,7 +24,7 @@ module wb_single #(parameter AW = 8) (
     always @(posedge clk) begin
         settled <= b_stb;
         if (!b_stb) done <= 0;
-        else if (settled && !done) begin
+        else if (settled) begin
             stb <= 1; we <= b_we; adr <= b_adr; wdata <= b_wdata;
             done <= 1;
         end
