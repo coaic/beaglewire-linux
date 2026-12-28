@@ -69,6 +69,22 @@ peripherals to. `gateware/selftest.v` is a small complete example.
 | No FPGA found after a kernel update | Headers are missing: `sudo apt install linux-headers-$(uname -r) && sudo dkms autoinstall` |
 | Old `.bin` files behave unlike their source | Some prebuilt files in the BeagleWire repo are older than the source beside them. Rebuild them. |
 
+## Build your own kernel on a Mac
+
+Optional: the stock kernel is all you need to use the cape. To change the kernel
+config, apply a patch or build the FPGA driver in, with
+[Homebrew](https://brew.sh) installed:
+
+```zsh
+brew install colima docker
+colima start --cpu 8 --memory 16 --disk 60    # choose what your Mac can spare
+./kernel/build.sh                             # package appears in kernel/out/
+```
+
+No case-sensitive disk image or shared folder is needed. The
+[kernel guide](kernel/README.md) covers choosing a version, adding options and
+patches, installing the result and going back.
+
 ## Wiring
 
 | BeagleBone | Signal | FPGA | Flash |
@@ -106,8 +122,7 @@ DKMS skips this build so as not to replace the kernel's own module.
 ## Building
 
 `make` builds the overlays, `make -C gateware` the self-test design, and
-`dpkg-buildpackage -us -uc -b` the Debian package. To build a whole kernel, on a
-Mac or on Linux, see [`kernel/`](kernel).
+`dpkg-buildpackage -us -uc -b` the Debian package.
 
 ## Credits and licence
 
