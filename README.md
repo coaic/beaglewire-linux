@@ -115,7 +115,7 @@ DKMS skips this build so as not to replace the kernel's own module.
 |------|--------|--------|
 | Driver compiles, no warnings | stock 6.18.6, 6.18.39, 6.18.53, 6.18.70, 7.3.10, 7.4.0 | 6 of 6 |
 | Same driver source and overlays, on the cape | custom 6.18.70 build | programs the FPGA; 0 errors in 533,620 bus reads |
-| `kernel/build.sh`, Mac with Colima | 6.18.70-bone69 | builds; same files as the stock package plus the FPGA modules. Not booted. |
+| `kernel/build.sh`, Mac with Colima | 6.18.70-bone69 | builds; same files as the stock package plus the FPGA modules. Boots; programs the FPGA; 0 errors in 658,162 bus reads |
 | Self-test design | simulation | 0 errors in 3,592 reads |
 | This package, on the cape | stock 6.18.70-bone69 | programs the FPGA; 0 errors in 667,375 bus reads |
 
